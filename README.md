@@ -126,7 +126,7 @@ Excluding the five 12-channel test events, DQN Precision@5 is 0.757 vs 0.640 (Fi
 ### Comparison with the original (invalid) numbers
 
 | Original | 
-|---|---|---|
+
 | DQN test Precision@5 | 0.661 (evaluated on the wrong events) | 0.818 ± 0.027 |
 | DQN test reward | 3.00 (inconsistent with its own hits) | 3.18 ± 0.27 (verified = 2·hits − 5) |
 | DQN vs Fixed Priority | DQN worse on Precision/Recall | DQN higher on every metric, but not significant at α = 0.05 (p = 0.08) |
