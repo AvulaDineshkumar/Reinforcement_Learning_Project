@@ -30,32 +30,6 @@ parent folder were not modified.
 matplotlib, tensorflow ≥ 2.16. Notebook 02 takes about 70 min, and notebooks 05 and 06 about 45 min each, on a 2-core CPU (a GPU makes 02 a few
 minutes); the others take a few minutes. DQN seeds and folds are trained in parallel processes.
 
-## What was wrong and what was changed
-
-| # | Problem in the original | Effect | Fix |
-|---|---|---|---|
-| 1 | **DQN evaluation loaded the wrong event.** `env.reset(options={"case": case})` was ignored, so a random event was loaded while scoring used another | DQN test reward 3.00 was inconsistent with its own hits (should be 1.61); 13 / 23 test rows and 10 / 18 validation rows were invalid; the "DQN has the highest reward" claim was an artefact | Cases loaded by index; an assertion checks reward = 2·hits − 5 for every episode, and an independent verification recomputes hits from the saved channel selections |
-| 2 | DQN state used **raw** reconstruction errors (≈ 0.001 to 8·10⁷) | Unstable Q-learning, state dominated by one channel | Errors bounded by ±10σ input clipping, then `log1p` (state range 0 – 4.8); status scaled to 0 / 0.5 / 1, budget to 0 – 1 |
-| 3 | channel_48 has σ ≈ 3·10⁻⁵, so normalised anomaly inputs reached ≈ 31 000σ; "clean" sensor drop-outs reached −82σ | Window errors up to 10⁸ dominated thresholding and case selection | Training-only z-score (float64), clipped to ±10σ |
-| 4 | LSTM test set contained only anomaly windows | Only recall ("detection rate") could be reported | Label-clean segments split 70 / 15 / 15; test precision, recall, F1, PR-AUC, ROC-AUC and false-positive rate are now reported |
-| 5 | `interpolate(limit=3)` also filled the first 3 samples of **long** gaps; summary said "5 minutes" | Contradicted "longer gaps are retained as missing" | Only gaps of ≤ 3 samples (4.5 min) are interpolated; long gaps stay fully missing |
-| 6 | TD target used an unmasked max over already-investigated channels | Biased targets | Masked max in the TD target, masked actions when acting |
-| 7 | One DQN seed, one random draw, no model selection | Results not robust | 5 seeds (trained in parallel), best validation checkpoint per seed, Random averaged over 1 000 draws per case, paired Wilcoxon tests |
-| 8 | 27 events involve all 12 channels | Every policy scores 5/5 on them, which inflates all scores | Results also reported excluding 12-channel events |
-| 9 | Diagram: "Detected window" had no outgoing arrow (a `data → case` arrow instead); no agent box, no reward feedback | Methodology figure did not match the method | Redrawn: detection → case → state, DQN agent box, reward feedback loop, event split, evaluation path |
-| 10 | Markdown said 118 / 25 / 25; Course 3 claimed PPO as a comparison model | Text did not match the code | Text matches the code (117 / 25 / 26); no PPO claim |
-| 11 | Two extra baselines added for context | — | **LSTM-greedy** (top-5 reconstruction errors) and **Oracle** (upper bound) |
-| 12 | Only 20 test events → DQN vs heuristics not statistically decidable | Weak conclusion | **5-fold cross-validation over all 130 cases** (each tested once, 5 seeds per fold, inner validation for checkpoints) |
-| 13 | No sensitivity analysis | Budget 5 not justified empirically | Budget sweep 3 / 5 / 7 |
-| 14 | Detection used fixed, non-overlapping 3.2 h blocks | Anomalies split across block edges were missed (38 events undetected) | Same model and frozen threshold applied to overlapping windows every 48 min: 138 events detected (+8, none lost) |
-| 15 | Each training event gave the DQN only one example | Few examples of rare event types | DQN also trains on all detected windows of each training event (top 20); adopted because it won on inner validation; testing still uses one case per event |
-
-## Final result: improved pipeline (5-fold cross-validation, budget 5)
-
-The methodology is the same as the synopsis: the same LSTM-AE, the same frozen threshold, and the same DQN state, reward
-and budget. Detection now scores overlapping windows, and the DQN trains on every detected window of each training
-event. 138 of 168 events are detected and each is tested exactly once.
-
 | Method | Avg. reward | Hits / 5 | Precision@5 | Recall@5 | Unnecessary |
 |---|---:|---:|---:|---:|---:|
 | **DQN (5 seeds)** | **3.25 ± 0.05** | **4.12** | **0.825 ± 0.005** | **0.775** | **0.88** |
@@ -151,27 +125,14 @@ Excluding the five 12-channel test events, DQN Precision@5 is 0.757 vs 0.640 (Fi
 
 ### Comparison with the original (invalid) numbers
 
-| | Original | Corrected |
+| Original | 
 |---|---|---|
 | DQN test Precision@5 | 0.661 (evaluated on the wrong events) | 0.818 ± 0.027 |
 | DQN test reward | 3.00 (inconsistent with its own hits) | 3.18 ± 0.27 (verified = 2·hits − 5) |
 | DQN vs Fixed Priority | DQN worse on Precision/Recall | DQN higher on every metric, but not significant at α = 0.05 (p = 0.08) |
 | LSTM test metrics | detection rate 0.409 only | Precision 0.748, Recall 0.399, F1 0.521, PR-AUC 0.517 |
 
-## End-to-end audit (data and method checks, all passed)
 
-| Check | Result |
-|---|---|
-| 90 s grid regular from 2000-01-01 to 2013-12-31, no duplicates | ✅ |
-| Only gaps ≤ 4.5 min interpolated; no short gaps remain | ✅ |
-| Resampled values equal the mean of the raw samples (spot-checked against the raw file) | ✅ |
-| Labels valid (no negative durations, all within the data period); consistent UTC handling | ✅ |
-| Label-clean training data contains no annotated sample | ✅ |
-| Event split 117 / 25 / 26 with no shared events | ✅ |
-| Normalisation statistics computed only from training clean windows | ✅ |
-| Every investigation case overlaps its own event and exceeds the frozen threshold | ✅ |
-| Test/fold evaluation uses only held-out events; reward = 2·hits − budget for every episode | ✅ |
-| Every model or configuration choice made on validation / inner validation only | ✅ |
 
 ## Limitations to state in the report
 
